@@ -15,6 +15,6 @@ export function uploadFile(file, purpose = 'attachment') {
 
 // 获取文件 URL
 export function getFileUrl(fileId) {
-  const baseURL = import.meta.env.VITE_API_BASE_URL || 'http://localhost:5000'
+  const baseURL = import.meta.env.VITE_API_BASE_URL || ''
   return `${baseURL}/api/files/${fileId}`
 }

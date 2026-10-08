@@ -4,7 +4,7 @@ import { ElMessage } from 'element-plus'
 
 
 const request = axios.create({
-  baseURL: 'http://localhost:5000/api',
+  baseURL: 'http://localhost:5000/api',  // 直接指向后端
   timeout: 30000,
 })
 
