@@ -1,4 +1,4 @@
-# Python
+    # Python
 __pycache__/
 *.py[cod]
 *$py.class
@@ -39,3 +39,12 @@ uploads/
 
 # 笔记
 docs/
+
+scripts/init_persona.py
+scripts/setup_phase1_demo.py
+
+# 情绪配置
+config/emotion_rules.yaml
+
+# 测试文件
+tests/integration/test_emotion_engine.py
