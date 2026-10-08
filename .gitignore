@@ -2,3 +2,7 @@
 backend/test*.py
 notes/
 docs/
+*.tar.gz
+*.zip
+dist/
+build/
