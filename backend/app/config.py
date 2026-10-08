@@ -28,7 +28,8 @@ class Config:
     SECRET_KEY = os.getenv('SECRET_KEY', 'dev-secret-please-change-in-production')
     
     # SQLAlchemy
-    SQLALCHEMY_DATABASE_URI = os.getenv('DATABASE_URL', f'sqlite:///{os.path.join(basedir, "dev.db")}')
+    SQLALCHEMY_DATABASE_URI = os.getenv('DATABASE_URL',
+        f'sqlite:///{os.path.join(basedir, "instance", "dev.db")}')
     SQLALCHEMY_TRACK_MODIFICATIONS = False
     SQLALCHEMY_ECHO = False  # 生产环境设为 False，开发可设 True 看 SQL
     
