@@ -12,6 +12,9 @@ from app.models.user import User
 from app.models.session import Session
 from app.models.message import Message
 from app.models.file import File  # noqa: F401
+from app.models.core_memory import CoreMemory  # noqa: F401
+from app.models.emotion_state import EmotionState  # noqa: F401
+from app.models.persona import Persona  # noqa: F401
 # from app.models.tool_run import ToolRun
 
-__all__ = ['User','Session','Message']# * 导入白名单
+__all__ = ['User', 'Session', 'Message', 'File', 'CoreMemory', 'EmotionState', 'Persona']  # * 导入白名单
