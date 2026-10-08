@@ -1,0 +1,49 @@
+# ============================================
+# 模型列表配置
+#
+# 说明：
+# - 定义可用的 LLM 模型
+# - enabled: false 的模型不会出现在前端选择列表
+# - Phase 2 会改为从数据库读取（由 evan-daemon 自动同步）
+#
+# 修改后重启服务即可生效
+# ============================================
+
+models:
+  - id: gpt-4o-mini
+    name: GPT-4o Mini
+    provider: openai
+    type: api
+    description: 快速、便宜的模型，适合日常对话
+    max_tokens: 16384
+    enabled: true
+
+  - id: gpt-4o
+    name: GPT-4o
+    provider: openai
+    type: api
+    description: 更强大的推理能力
+    max_tokens: 128000
+    enabled: true
+
+  - id: gpt-4-turbo
+    name: GPT-4 Turbo
+    provider: openai
+    type: api
+    description: GPT-4 升级版
+    max_tokens: 128000
+    enabled: true
+
+  # 本地模型（需要 Ollama）
+  - id: qwen2.5:14b
+    name: Qwen 2.5 14B
+    provider: ollama
+    type: local
+    description: 本地运行，免费无限制
+    max_tokens: 32768
+    enabled: false  # 默认关闭，需要用户安装 Ollama
+
+# ============================================
+# 默认模型
+# ============================================
+default_model: gpt-4o-mini
