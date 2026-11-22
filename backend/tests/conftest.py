@@ -10,6 +10,16 @@ from app.models.user import User
 from app.models.persona import Persona
 
 
+def _assert_in_memory_sqlite():
+    """防止测试连到真实库：下面的 db.drop_all() 会清空它"""
+    url = db.engine.url
+    if url.get_backend_name() != 'sqlite' or url.database not in (None, '', ':memory:'):
+        pytest.exit(
+            f'拒绝运行测试：当前连接的不是内存 sqlite，而是 {url.render_as_string(hide_password=True)}',
+            returncode=2,
+        )
+
+
 @pytest.fixture(scope='function')
 def app():
     """
@@ -19,7 +29,7 @@ def app():
     scope='module': 每个测试文件只创建一次（更快，但可能有副作用）
     scope='session': 整个测试会话只创建一次（最快，但最不安全）
     """
-    app = create_app()
+    app = create_app('testing')
     app.config.update({
         'TESTING': True,
         'SQLALCHEMY_DATABASE_URI': 'sqlite:///:memory:',  # 内存数据库（不写磁盘）
@@ -29,6 +39,7 @@ def app():
     })
 
     with app.app_context():
+        _assert_in_memory_sqlite()
         db.create_all()  # 创建所有表
         yield app        # 把 app 传给测试函数
         db.session.remove()
