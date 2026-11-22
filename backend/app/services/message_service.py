@@ -28,6 +28,11 @@ class MessageService:
         ).all()
 
     @staticmethod
+    def list_recent_by_session(session_id: str, limit: int = 20) -> list:
+        """取最近 limit 条消息，时间正序（给 LLM 当工作记忆用）"""
+        return Message.find_recent_by_session(session_id, limit=limit)
+
+    @staticmethod
     def search_in_session(session_id: int, query: str, limit: int = 20):
         """在指定会话中搜索消息"""
         from app.models.message import Message

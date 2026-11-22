@@ -9,7 +9,13 @@ from app.services.memory_service import MemoryService
 from app.services.emotion_engine import EmotionEngine
 from app.providers.llm.chatanywhere import ChatAnywhereProvider, blocks_to_openai_content
 from app.common.errors import AppError, ErrorCode
+from app.models.semantic_memory import SemanticMemory
+from app.providers.embedding.chatanywhere import ChatAnywhereEmbeddingProvider
 
+from sqlalchemy.exc import SQLAlchemyError
+from app.extensions import db
+
+_embedding_provider = ChatAnywhereEmbeddingProvider()
 _provider = ChatAnywhereProvider()
 
 
@@ -54,7 +60,7 @@ class ChatService:
         )
 
         # 5. 拉取最近 20 条历史，组装成 LLM 格式（注入记忆和情绪）
-        history = MessageService.list_by_session(session_id, limit=20)
+        history = MessageService.list_recent_by_session(session_id, limit=20)
         messages = _build_messages(session, history, user_id, current_app.config['UPLOAD_FOLDER'])
 
         # 6. 调用 LLM
@@ -111,7 +117,7 @@ class ChatService:
         yield json.dumps({'user_message': user_msg.to_dict()}, ensure_ascii=False)
 
         # 5. 拉取历史，组装 LLM 格式（注入记忆和情绪）
-        history = MessageService.list_by_session(session_id, limit=20)
+        history = MessageService.list_recent_by_session(session_id, limit=20)
         messages = _build_messages(session, history, user_id, current_app.config['UPLOAD_FOLDER'])
 
         # 6. 流式调用 LLM，边收边 yield，同时拼接完整回复
@@ -137,10 +143,12 @@ def _build_messages(session, history: list, user_id: str, upload_folder: str) ->
     """
     把数据库里的消息组装成 LLM API 需要的格式
 
-    【Phase 1 核心改动】注入三层 prompt：
-    1. 人格层（Persona）：Evan 是谁
-    2. 记忆层（CoreMemory）：关于用户的核心记忆
-    3. 情绪层（EmotionState）：当前情绪状态
+    【Phase 1 核心改动】注入五层 system prompt：
+    1. 基础层：session 级别的自定义指令
+    2. 人格层（Persona）：Evan 是谁
+    3. 核心记忆层（CoreMemory）：关于用户的永久记忆
+    4. 情绪层（EmotionState）：Evan 当前的情绪状态
+    5. 语义记忆层（SemanticMemory）：按最新一条用户消息检索的相关记忆，检索失败时跳过
     """
     messages = []
 
@@ -160,6 +168,29 @@ def _build_messages(session, history: list, user_id: str, upload_folder: str) ->
     # 第四层：情绪修饰符（当前情绪状态影响语气）
     emotion_modifier = EmotionEngine.get_emotion_modifier(user_id)
 
+    # 第五层:语义记忆检索(RAG)。检索失败只跳过注入,不影响聊天。
+    semantic_memories_text = ''
+    query_text = history[-1].content_text if history and history[-1].role == 'user' else ''
+    if query_text:
+        try:
+            query_embedding = _embedding_provider.embed([query_text])[0]
+            similar = SemanticMemory.search_similar(
+                user_id=user_id,
+                query_embedding=query_embedding,
+                top_k=5,
+                max_distance=0.5,
+            ).all()
+        except AppError as e:
+            current_app.logger.warning('语义记忆 embedding 失败,跳过注入: %s', e)
+            similar = []
+        except SQLAlchemyError as e:
+            db.session.rollback()
+            current_app.logger.warning('语义记忆检索失败,跳过注入: %s', e)
+            similar = []
+        semantic_memories_text = '\n'.join(
+            f'[{m.occurred_at:%Y-%m-%d %H:%M}] {m.memory_type}: {m.content}' for m in similar
+        )
+
     # 拼装完整 system prompt
     parts = [base_prompt]
 
@@ -171,6 +202,9 @@ def _build_messages(session, history: list, user_id: str, upload_folder: str) ->
 
     if emotion_modifier:
         parts.append('\n\n# 当前情绪\n' + emotion_modifier)
+
+    if semantic_memories_text:
+        parts.append('\n\n# 相关记忆\n' + semantic_memories_text)
 
     system_prompt = '\n'.join(parts)
     messages.append({'role': 'system', 'content': system_prompt})
