@@ -159,6 +159,7 @@ def register_cli_commands(app):
     2. 数据库维护任务
     3. 一次性脚本（数据迁移、清理等）
     """
+    import click
 
     @app.cli.command('create-user')
     def create_user_command():
@@ -206,3 +207,44 @@ def register_cli_commands(app):
         click.echo('-' * 80)
         for user in users:
             click.echo(f'{user.id:<38} {user.username:<20} {user.role:<10} {str(user.is_active):<8}')
+
+        
+    @app.cli.command('ingest-memories')
+    @click.option('--username', help='用户名')
+    @click.option('--user-id', help='用户 UUID(和 --username 二选一)')
+    @click.option('--dry-run', is_flag=True, help='...')
+    def ingest_memories_command(username, user_id, dry_run):
+        """把未处理的消息聚合成语义记忆(RAG ingest)"""
+        import click
+        from datetime import datetime
+        from app.models.user import User
+        from app.models.message import Message
+        from app.models.semantic_memory import SemanticMemory
+        from app.services.memory_ingest import (
+            ingest_memories, is_segment_closed, split_into_segments,
+        )
+
+        if username:
+            user = User.query.filter_by(username=username).first()
+            if not user:
+                click.echo(f'错误: 用户 {username} 不存在')
+                return
+            user_id = user.id
+        elif not user_id:
+            click.echo('错误: 必须提供 --username 或 --user-id')
+            return
+
+        if dry_run:
+            processed = SemanticMemory.get_processed_message_ids(user_id)
+            messages = Message.find_unprocessed_by_user(user_id, processed).all()
+            segments = split_into_segments(messages)
+            now = datetime.utcnow()
+            click.echo(f'未处理消息 {len(messages)} 条,切成 {len(segments)} 段')
+            for i, seg in enumerate(segments, 1):
+                state = '已关闭(会处理)' if is_segment_closed(seg, now) else '未关闭(留待下次)'
+                click.echo(f'  段{i}: {len(seg)} 条, session={seg[0].session_id[:8]}, '
+                           f'{seg[0].created_at} ~ {seg[-1].created_at}, {state}')
+            return
+
+        count = ingest_memories(user_id)
+        click.echo(f'✓ 写入 {count} 条语义记忆')
