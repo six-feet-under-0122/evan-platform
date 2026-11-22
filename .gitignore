@@ -6,3 +6,5 @@ docs/
 *.zip
 dist/
 build/
+backend/scripts/*
+!backend/scripts/init_user.py
