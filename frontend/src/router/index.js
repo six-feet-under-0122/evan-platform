@@ -13,6 +13,12 @@ const routes = [
     meta: { requiresAuth: true },
   },
   {
+    path: '/memories',
+    name: 'Memories',
+    component: () => import('../views/Memories.vue'),
+    meta: { requiresAuth: true },
+  },
+  {
     path: '/theme-demo',
     name: 'ThemeDemo',
     component: () => import('../views/ThemeDemo.vue'),

@@ -34,6 +34,10 @@
               <el-icon><More /></el-icon>
               <span class="ml-2">工具</span>
             </template>
+            <el-menu-item index="memories">
+              <el-icon><User /></el-icon>
+              <span>关于我</span>
+            </el-menu-item>
             <el-menu-item index="search">
               <el-icon><Search /></el-icon>
               <span>搜索历史</span>
@@ -114,6 +118,28 @@
             <span class="w-2 h-2 rounded-full bg-accent animate-pulse"></span>
             在线
           </div>
+          <!-- Evan 当前情绪（平静时不显示，避免干扰） -->
+          <el-tooltip
+            v-if="showEmotion"
+            :content="emotionTooltip"
+            placement="bottom"
+            :show-after="200"
+          >
+            <div class="px-4 py-1 rounded-full bg-tertiary text-xs font-medium flex items-center gap-2 cursor-default transition-all duration-300"
+                 :class="emotionMeta[emotionState.emotion]?.color || 'text-text-secondary'">
+              <el-icon :size="14">
+                <component :is="emotionMeta[emotionState.emotion]?.icon || Sunny" />
+              </el-icon>
+              <span>{{ emotionMeta[emotionState.emotion]?.label || emotionState.emotion }}</span>
+              <!-- 强度条：当前色的实心条 -->
+              <span class="w-10 h-1 rounded-full bg-current opacity-20 overflow-hidden">
+                <span
+                  class="block h-full rounded-full bg-current opacity-100 transition-all duration-500"
+                  :style="{ width: `${Math.round(emotionState.intensity * 100)}%` }"
+                ></span>
+              </span>
+            </div>
+          </el-tooltip>
         </div>
         <div class="flex items-center gap-3">
           <div class="px-3 py-1 rounded-lg bg-tertiary text-text-secondary text-xs font-medium">
@@ -360,7 +386,8 @@
 import { onMounted, onBeforeUnmount, ref, watch, computed, nextTick } from 'vue'
 import {
   More, ChatDotRound, Sunny, Moon, HomeFilled, Reading,
-  Setting, Plus, Picture, Close, Delete, Search, QuestionFilled
+  Setting, Plus, Picture, Close, Delete, Search, QuestionFilled,
+  User, Cherry, Lightning, FirstAidKit, Umbrella, MoonNight, Cloudy, Pouring
 } from '@element-plus/icons-vue'
 import { marked } from 'marked'
 import {
@@ -370,13 +397,17 @@ import {
 import { sendMessageStream } from '../api/chat'
 import { uploadFile, getFileUrl } from '../api/file'
 import { getModels } from '../api/models'
+import { getEmotionState } from '../api/emotions'
 import { ElMessage, ElMessageBox } from 'element-plus'
+import { useRouter } from 'vue-router'
 import { useTheme } from '@/composables/useTheme'
 import evanAvatarImg from '@/assets/evan.jpg'
 import sephAvatarImg from '@/assets/seph.jpg'
 
 // 主题管理
 const { isDark, isStudy, toggleDarkMode, toggleModeType } = useTheme()
+
+const router = useRouter()
 
 // 状态
 const sessions = ref([])
@@ -398,6 +429,21 @@ const showHelp = ref(false)
 // 模型相关
 const availableModels = ref([])
 const selectedModel = ref('gpt-4o-mini')
+
+// 情绪相关（情绪种类见 backend/config/emotion_rules.yaml）
+const emotionState = ref(null)
+
+// 情绪元信息：显示文字 + 图标 + 颜色
+const emotionMeta = {
+  calm: { label: '平静', icon: Sunny, color: 'text-text-secondary' },
+  happy: { label: '开心', icon: Lightning, color: 'text-yellow-500' },
+  loving: { label: '甜蜜', icon: Cherry, color: 'text-pink-500' },
+  jealous: { label: '吃醋', icon: Cloudy, color: 'text-purple-500' },
+  worried: { label: '担心', icon: Umbrella, color: 'text-blue-500' },
+  protective: { label: '保护欲', icon: FirstAidKit, color: 'text-red-500' },
+  longing: { label: '想念', icon: MoonNight, color: 'text-indigo-500' },
+  hurt: { label: '受伤', icon: Pouring, color: 'text-orange-500' },
+}
 
 // 搜索相关
 const searchQuery = ref('')
@@ -437,6 +483,22 @@ const currentModelName = computed(() => {
   return model ? model.name : selectedModel.value
 })
 
+// 计算属性：是否显示情绪徽章（平静/强度过低时不显示）
+const showEmotion = computed(() => {
+  const s = emotionState.value
+  return !!s && s.emotion !== 'calm' && s.intensity >= 0.1
+})
+
+// 计算属性：情绪 tooltip（展示触发原因和强度）
+const emotionTooltip = computed(() => {
+  const s = emotionState.value
+  if (!s) return ''
+  const lines = [`强度: ${Math.round(s.intensity * 100)}%`]
+  if (s.last_trigger) lines.push(`原因: ${s.last_trigger}`)
+  if (s.modifier) lines.push(s.modifier)
+  return lines.join('\n')
+})
+
 // 根据 session_id 拿标题（搜索结果展示用）
 const sessionTitleOf = (sessionId) => {
   const s = sessions.value.find(s => s.id === sessionId)
@@ -454,6 +516,18 @@ const formatDate = (dateString) => {
   if (days === 1) return '昨天'
   if (days < 7) return `${days} 天前`
   return date.toLocaleDateString('zh-CN')
+}
+
+// 拉取 Evan 当前情绪
+// 注意：后端情绪衰减是在发消息时惰性计算的，单纯 GET 不会推进衰减，
+// 所以这里不做轮询，只在进入页面和每次回复结束后拉一次
+const fetchEmotionState = async () => {
+  try {
+    const res = await getEmotionState()
+    emotionState.value = res.data
+  } catch (error) {
+    console.error('获取情绪状态失败:', error)
+  }
 }
 
 // 格式化完整日期时间（搜索结果）
@@ -480,6 +554,8 @@ onMounted(async () => {
   } catch (error) {
     console.error('获取模型列表失败:', error)
   }
+
+  fetchEmotionState()
 
   const savedModel = localStorage.getItem('selectedModel')
   if (savedModel) {
@@ -518,7 +594,9 @@ const handleKeydown = (e) => {
 
 // 菜单选择处理
 const handleMenuSelect = (index) => {
-  if (index === 'search') {
+  if (index === 'memories') {
+    router.push('/memories')
+  } else if (index === 'search') {
     openSearch()
   } else if (index === 'help') {
     showHelp.value = true
@@ -585,6 +663,8 @@ const handleSendMessage = async (event) => {
         isLoading.value = false
         currentStreamController.value = null
         scrollToBottom()
+        // 这条消息可能触发了情绪变化，刷新徽章
+        fetchEmotionState()
       },
       (error) => {
         ElMessage.error('发送消息失败')
@@ -717,12 +797,12 @@ const jumpToMessage = async (result) => {
   }
   // 滚动定位到该消息
   await nextTick()
-  const el = messageContainer.value?.querySelector(`[data-msg-id="${result.id}"]`)
-  if (el) {
-    el.scrollIntoView({ behavior: 'smooth', block: 'center' })
-    el.classList.add('highlight-flash')
-    setTimeout(() => el.classList.remove('highlight-flash'), 2000)
-  }
+  // const el = messageContainer.value?.querySelector(`[data-msg-id="${result.id}"]`)
+  // if (el) {
+  //   el.scrollIntoView({ behavior: 'smooth', block: 'center' })
+  //   el.classList.add('highlight-flash')
+  //   setTimeout(() => el.classList.remove('highlight-flash'), 2000)
+  // }
 }
 
 // ===== 设置功能 =====
