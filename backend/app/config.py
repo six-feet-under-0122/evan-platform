@@ -64,6 +64,11 @@ class Config:
         'https://api.chatanywhere.tech/v1/embeddings'
     )
 
+    RAG_TOP_K = int(os.getenv('RAG_TOP_K', 5))
+    RAG_MAX_DISTANCE = float(os.getenv('RAG_MAX_DISTANCE', 0.75))
+
+    
+
 class DevelopmentConfig(Config):
     """开发环境配置"""
     DEBUG = True

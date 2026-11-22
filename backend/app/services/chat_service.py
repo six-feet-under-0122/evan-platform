@@ -176,9 +176,8 @@ def _build_messages(session, history: list, user_id: str, upload_folder: str) ->
             query_embedding = _embedding_provider.embed([query_text])[0]
             similar = SemanticMemory.search_similar(
                 user_id=user_id,
-                query_embedding=query_embedding,
-                top_k=5,
-                max_distance=0.5,
+                top_k=current_app.config['RAG_TOP_K'],
+                max_distance=current_app.config['RAG_MAX_DISTANCE'],
             ).all()
         except AppError as e:
             current_app.logger.warning('语义记忆 embedding 失败,跳过注入: %s', e)
