@@ -33,7 +33,10 @@ class ErrorCode:
     LLM_REQUEST_FAILED = 'LLM_REQUEST_FAILED'  # LLM 调用失败
     LLM_TIMEOUT = 'LLM_TIMEOUT'  # LLM 超时
     MODEL_NOT_AVAILABLE = 'MODEL_NOT_AVAILABLE'  # 模型不可用
-
+    
+    # Embedding(语义记忆/RAG 用)
+    EMBEDDING_REQUEST_FAILED = 'EMBEDDING_REQUEST_FAILED'  # embedding 调用失败
+    EMBEDDING_TIMEOUT = 'EMBEDDING_TIMEOUT'  # embedding 超时
 
 class AppError(Exception):
 

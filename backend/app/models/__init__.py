@@ -15,6 +15,7 @@ from app.models.file import File  # noqa: F401
 from app.models.core_memory import CoreMemory  # noqa: F401
 from app.models.emotion_state import EmotionState  # noqa: F401
 from app.models.persona import Persona  # noqa: F401
+from app.models.semantic_memory import SemanticMemory  # noqa: F401
 # from app.models.tool_run import ToolRun
 
-__all__ = ['User', 'Session', 'Message', 'File', 'CoreMemory', 'EmotionState', 'Persona']  # * 导入白名单
+__all__ = ['User', 'Session', 'Message', 'File', 'CoreMemory', 'EmotionState', 'Persona', 'SemanticMemory']  # * 导入白名单

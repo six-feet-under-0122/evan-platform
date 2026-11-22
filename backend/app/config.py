@@ -55,7 +55,14 @@ class Config:
     # LLM Providers（先占位，后面会用）
     CHATANYWHERE_API_KEY = os.getenv('CHATANYWHERE_API_KEY', '')
     CHATANYWHERE_BASE_URL = os.getenv('CHATANYWHERE_BASE_URL', 'https://api.chatanywhere.tech/v1')
-
+    
+    # Embedding(语义记忆/RAG)
+    EMBEDDING_MODEL = os.getenv('EMBEDDING_MODEL', 'text-embedding-3-small')
+    EMBEDDING_DIM = int(os.getenv('EMBEDDING_DIM', 1536))
+    EMBEDDING_API_URL = os.getenv(
+        'EMBEDDING_API_URL',
+        'https://api.chatanywhere.tech/v1/embeddings'
+    )
 
 class DevelopmentConfig(Config):
     """开发环境配置"""

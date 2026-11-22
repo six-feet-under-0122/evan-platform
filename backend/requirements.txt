@@ -6,7 +6,8 @@ Flask-JWT-Extended==4.6.0
 Flask-CORS==4.0.0
 
 # Database
-psycopg2-binary==2.9.9  # PostgreSQL（如果用 SQLite 可以先不装）
+psycopg[binary]==3.3.6  # PostgreSQL 驱动（psycopg3，配合 postgresql+psycopg:// 连接串）
+pgvector==0.5.1
 
 # Utilities
 python-dotenv==1.0.0
