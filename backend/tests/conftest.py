@@ -12,7 +12,8 @@ from app.models.persona import Persona
 
 def _assert_in_memory_sqlite():
     """防止测试连到真实库：下面的 db.drop_all() 会清空它"""
-    url = db.engine.url
+    from app.extensions import db as _db
+    url = _db.engine.url
     if url.get_backend_name() != 'sqlite' or url.database not in (None, '', ':memory:'):
         pytest.exit(
             f'拒绝运行测试：当前连接的不是内存 sqlite，而是 {url.render_as_string(hide_password=True)}',
@@ -29,6 +30,8 @@ def app():
     scope='module': 每个测试文件只创建一次（更快，但可能有副作用）
     scope='session': 整个测试会话只创建一次（最快，但最不安全）
     """
+    from app.extensions import db as _db
+
     app = create_app('testing')
     app.config.update({
         'TESTING': True,
@@ -40,20 +43,33 @@ def app():
 
     with app.app_context():
         _assert_in_memory_sqlite()
-        db.create_all()  # 创建所有表
+        _db.create_all()  # 创建所有表
         yield app        # 把 app 传给测试函数
-        db.session.remove()
-        db.drop_all()    # 清理
+        _db.session.remove()
+        _db.drop_all()    # 清理
+
+
+@pytest.fixture
+def db(app):
+    """
+    数据库会话 fixture
+
+    用法：
+        def test_something(db, test_user):
+            # db 自动设置为应用上下文内的数据库实例
+            pass
+    """
+    from app.extensions import db as _db
+    return _db
 
 
 @pytest.fixture
 def client(app):
     """
-    Flask 测试客户端（用于测试 API）
+    测试 HTTP 客户端
 
     用法：
-        response = client.get('/api/memories/')
-        assert response.status_code == 200
+        response = client.get('/api/memories/', headers=auth_header)
     """
     return app.test_client()
 
@@ -65,6 +81,8 @@ def test_user(app):
 
     每次测试都会创建一个全新的用户，测试结束后自动清理
     """
+    from app.extensions import db as _db
+
     with app.app_context():
         user = User(
             username='test_user',
@@ -72,8 +90,8 @@ def test_user(app):
             display_name='测试用户'
         )
         user.set_password('password123')
-        db.session.add(user)
-        db.session.commit()
+        _db.session.add(user)
+        _db.session.commit()
 
         # 创建默认人格
         persona = Persona(
@@ -82,12 +100,12 @@ def test_user(app):
             content='你是 Evan，一个智能助理。',
             is_active=True
         )
-        db.session.add(persona)
-        db.session.commit()
+        _db.session.add(persona)
+        _db.session.commit()
 
         # 刷新对象，避免 DetachedInstanceError
-        db.session.refresh(user)
-        db.session.refresh(persona)
+        _db.session.refresh(user)
+        _db.session.refresh(persona)
 
         # 提前获取需要的属性（避免懒加载问题）
         user_id = user.id
@@ -98,12 +116,12 @@ def test_user(app):
 
 
 @pytest.fixture
-def auth_headers(client, test_user):
+def auth_header(client, test_user):
     """
     获取认证 token（用于测试需要登录的 API）
 
     用法：
-        response = client.get('/api/memories/', headers=auth_headers)
+        response = client.get('/api/memories/', headers=auth_header)
     """
     response = client.post('/api/auth/login', json={
         'username': 'test_user',
@@ -117,10 +135,18 @@ def auth_headers(client, test_user):
 
 
 @pytest.fixture
+def auth_headers(auth_header):
+    """别名，向后兼容"""
+    return auth_header
+
+
+@pytest.fixture
 def another_user(app):
     """
     创建第二个测试用户（用于测试用户隔离）
     """
+    from app.extensions import db as _db
+
     with app.app_context():
         user = User(
             username='another_user',
@@ -128,11 +154,11 @@ def another_user(app):
             display_name='另一个用户'
         )
         user.set_password('password456')
-        db.session.add(user)
-        db.session.commit()
+        _db.session.add(user)
+        _db.session.commit()
 
         # 刷新对象
-        db.session.refresh(user)
+        _db.session.refresh(user)
         user_id = user.id
 
         yield user
