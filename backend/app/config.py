@@ -75,7 +75,8 @@ class Config:
 class DevelopmentConfig(Config):
     """开发环境配置"""
     DEBUG = True
-    SQLALCHEMY_ECHO = True  # 开发环境打印 SQL
+    SQLALCHEMY_ECHO = False  # 开发环境打印 SQL
+    LOG_FORMAT = 'text'  # 开发环境用文本格式，便于阅读
 
 
 class ProductionConfig(Config):

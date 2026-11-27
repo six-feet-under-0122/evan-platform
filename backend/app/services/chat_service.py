@@ -133,6 +133,7 @@ class ChatService:
                 source='chat',
                 related_message_id=user_msg.id,
             )
+            # current_app.logger.info(f'【快照创建】user_id={user_id}, 快照数据={user_emotions}')
 
         yield json.dumps({'user_message': user_msg.to_dict()}, ensure_ascii=False)
 
@@ -193,6 +194,7 @@ def _build_messages(session, history: list, user_id: str, upload_folder: str) ->
     query_text = history[-1].content_text if history and history[-1].role == 'user' else ''
     if query_text:
         try:
+            # current_app.logger.info(f'【RAG检索开始】查询="{query_text[:50]}"')
             query_embedding = _embedding_provider.embed([query_text])[0]
             similar = SemanticMemory.search_similar(
                 user_id=user_id,
@@ -200,16 +202,19 @@ def _build_messages(session, history: list, user_id: str, upload_folder: str) ->
                 top_k=current_app.config['RAG_TOP_K'],
                 max_distance=current_app.config['RAG_MAX_DISTANCE'],
             ).all()
+            # current_app.logger.info(f'【RAG检索结果】命中={len(similar)}条')
         except AppError as e:
-            current_app.logger.warning('语义记忆 embedding 失败,跳过注入: %s', e)
+            current_app.logger.warning('【RAG检索异常】embedding失败: %s', e)
             similar = []
         except SQLAlchemyError as e:
             db.session.rollback()
-            current_app.logger.warning('语义记忆检索失败,跳过注入: %s', e)
+            current_app.logger.warning('【RAG检索异常】数据库查询失败: %s', e)
             similar = []
         semantic_memories_text = '\n'.join(
             f'[{m.occurred_at:%Y-%m-%d %H:%M}] {m.memory_type}: {m.content}' for m in similar
         )
+        # if similar:
+        #     current_app.logger.info(f'【RAG检索】注入了={len(similar)}条记忆')
 
     # 拼装完整 system prompt
     parts = [base_prompt]
@@ -228,6 +233,9 @@ def _build_messages(session, history: list, user_id: str, upload_folder: str) ->
 
     system_prompt = '\n'.join(parts)
     messages.append({'role': 'system', 'content': system_prompt})
+
+    # 【调试日志】输出完整的 system_prompt，这是 LLM 看到的所有注入内容
+    # current_app.logger.info(f'【System Prompt】\n{system_prompt}\n【End】')
 
     for msg in history:
         if msg.role not in ('user', 'assistant'):

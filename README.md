@@ -399,9 +399,9 @@ api.yourdomain.com {
   - [x] 多情绪支持：Evan 可同时有多个情绪，独立衰减
   - [x] 情绪合并规则：新检测不替换旧情绪，而是取 max(新强度, 旧强度)
   - [x] UserStateSnapshot 表：记录用户完整状态快照（情绪+能量+社交+生理等）
-- [ ] 真实聊天验证：确认 LLM 检测准确，且 Evan 回复语气反映多情绪
+- [x] 真实聊天验证：确认 LLM 检测准确，且 Evan 回复语气反映多情绪
+- [x] 优化 ingest 总结提示词（区分用户说的和 Evan 说的）
 - [ ] 补 `_build_messages` 检索注入的单元测试（目前没有测试覆盖这条路径）
-- [ ] 优化 ingest 总结提示词（区分用户说的和 Evan 说的）
 - [ ] 情景记忆（Episodic）
 - [ ] 记忆巩固（Consolidation，定时 ingest 与遗忘）
 - [ ] 主动检索（Active Retrieval）

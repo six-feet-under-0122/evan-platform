@@ -265,6 +265,9 @@ Evan 的 emotion 字段必须是上述 7 种之一的英文 ID（如 happy、wor
 
         db.session.commit()
 
+        # 【调试日志】情绪检测结果
+        # current_app.logger.info(f'【情绪检测】user_id={user_id}, Evan情绪={state.emotions}, 用户情绪={user_emotions}')
+
         return user_emotions
 
     @staticmethod

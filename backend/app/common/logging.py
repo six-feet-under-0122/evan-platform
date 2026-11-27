@@ -81,3 +81,9 @@ def init_logging(app):
         handler.setFormatter(TextFormatter())
 
     # 设置日志级别
+    log_level = app.config.get('LOG_LEVEL', 'INFO')
+    handler.setLevel(getattr(logging, log_level, logging.INFO))
+    app.logger.setLevel(getattr(logging, log_level, logging.INFO))
+
+    # 添加 handler 到 logger
+    app.logger.addHandler(handler)
