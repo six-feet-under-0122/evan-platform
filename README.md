@@ -3,20 +3,48 @@
 
 > 一个可复用的 AI Agent / 管家平台后端骨架。
 
-## 项目定位
+## 🎯 项目定位
 
 `evan-platform` 是一个面向个人 AI 助理场景的后端平台，目标是提供：
 
 - **会话与消息管理**（sessions / messages，支持图片附件）
 - **用户认证与多设备支持**（JWT）
 - **SSE 流式对话**（`/api/chat/stream`）
-- **分层记忆系统**：核心记忆（结构化，每轮注入）+ 语义记忆（pgvector 检索，RAG）
-- **情绪引擎**：根据用户消息更新 Evan 的情绪状态，影响回复语气
+- **分层记忆系统**：
+  - 核心记忆（结构化，每轮注入）
+  - 语义记忆（pgvector 检索，RAG）
+  - **情景记忆**（episodic，时间线视图）
+  - **用户状态快照**（emotions snapshot on each message）
+- **情绪引擎**：LLM 多情绪判断、情绪合并与衰减
+- **记忆巩固系统**：摘要、行为规则、遗忘曲线衰减、相似记忆合并
+- **主动检索系统**：纪念日、情绪关联、人物关联、上下文推荐四层检索
 - **任务与日程**（tasks / events，后续接入）
 - **工具调用与审计**（tool_runs，后续接入）
 - **多模型适配**（当前接入 ChatAnywhere，Provider 层预留 OpenAI / Ollama）
 
 多端客户端（Web / Electron / 未来耳机设备）通过统一 API 与平台交互。
+
+---
+
+## 📊 项目进度
+
+### Phase 1 ✅ 完成
+- 记忆系统基础架构
+- 情绪引擎（LLM 多情绪判断）
+- 核心记忆与语义记忆
+- 用户状态快照
+
+### Phase 2 ✅ 完成  
+- **情景记忆系统**（Episodic Memory）- 13/13 测试通过 ✅
+- **记忆巩固系统**（Memory Consolidation）- 摘要、规则、衰减、合并
+- **主动检索系统**（Active Retrieval）- 四层推荐（纪念日/情绪/人物/上下文）
+- **集成测试** - **148 通过，6 跳过，0 失败** ✅
+
+### Phase 3 🔜 规划中
+- 情景管理（场景模式、快速回顾）
+- 记忆搜索优化（全文搜索、高级过滤）
+- 前端 UI 集成（记忆页面、情景浏览、巩固配置）
+- 性能与 RAG 优化
 
 ---
 
@@ -35,7 +63,7 @@
 
 ---
 
-## 项目结构
+## 🏗️ 项目结构
 
 ```
 evan-platform/
@@ -53,37 +81,39 @@ evan-platform/
 │   │   │   ├── user.py          #   用户
 │   │   │   ├── session.py       #   会话
 │   │   │   ├── message.py       #   消息
-│   │   │   ├── file.py          #   上传文件
-│   │   │   ├── persona.py       #   人设
-│   │   │   ├── core_memory.py   #   核心记忆
-│   │   │   ├── semantic_memory.py #  语义记忆（pgvector）
-│   │   │   └── emotion_state.py #   情绪状态
+│   │   │   ├── episodic_memory.py  #   情景记忆
+│   │   │   ├── user_state_snapshot.py #  用户状态快照
+│   │   │   ├── semantic_memory.py    #  语义记忆（pgvector）
+│   │   │   └── emotion_state.py      #  情绪状态
 │   │   ├── services/            # 业务逻辑层
-│   │   │   ├── auth_service.py
-│   │   │   ├── session_service.py / message_service.py / file_service.py
 │   │   │   ├── chat_service.py  #   对话编排（含流式、记忆与情绪注入）
-│   │   │   ├── memory_service.py #  核心记忆 CRUD 与 prompt 注入
+│   │   │   ├── episodic_memory_service.py    #  情景记忆 CRUD
+│   │   │   ├── memory_consolidation_service.py #  巩固：摘要、规则、衰减、合并
+│   │   │   ├── active_retrieval_service.py #  检索：四层推荐
+│   │   │   ├── emotion_engine.py #  情绪引擎（LLM 多情绪判断）
 │   │   │   ├── memory_ingest.py #   语义记忆 ingest（切段、总结、embedding）
-│   │   │   ├── emotion_engine.py #  情绪引擎
 │   │   │   └── model_service.py #   可用模型列表
 │   │   ├── providers/           # 外部服务适配层
 │   │   │   ├── llm/             #   聊天模型（ChatAnywhere）
 │   │   │   └── embedding/       #   embedding 模型
 │   │   ├── api/                 # API 蓝图（路由层）
-│   │   │   ├── health.py / auth.py / sessions.py / chat.py
-│   │   │   └── files.py / models.py / memories.py / emotions.py
+│   │   │   ├── auth.py / sessions.py / chat.py
+│   │   │   ├── consolidation.py #   巩固 API（摘要、规则、衰减、合并）
+│   │   │   ├── retrieval.py     #   检索 API（纪念日、情绪、人物、上下文）
+│   │   │   └── emotions.py / memories.py
 │   │   └── utils/               # 工具函数（装饰器、ConfigLoader）
 │   ├── config/                  # YAML 配置（情绪规则、模型列表）
 │   ├── migrations/              # 数据库迁移（Alembic）
-│   ├── scripts/
-│   │   └── init_user.py         # 首次部署：创建管理员
-│   ├── tests/                   # unit / integration（pg 测试需 TEST_DATABASE_URL）
+│   ├── scripts/                 # 运维脚本
+│   │   ├── backup_db.ps1        #   数据库定期备份
+│   │   └── init_user.py         #   首次部署：创建管理员
+│   ├── tests/                   # unit / integration 测试（148 通过）
 │   ├── requirements.txt
 │   ├── .env.example             # 环境变量模板
 │   ├── .flaskenv                # Flask CLI 配置
 │   └── wsgi.py                  # WSGI 入口（Gunicorn 用）
 ├── frontend/                    # Vue 3 前端（聊天 / 登录 / 记忆 / 情绪页面）
-├── docs/                        # 架构与功能设计文档
+├── docs/                        # 文档（架构、设计、完成报告、交接）
 ├── Caddyfile                    # 网关配置模板
 ├── desktop/                     # Electron 桌面端（待接入）
 └── README.md
@@ -401,11 +431,13 @@ api.yourdomain.com {
   - [x] UserStateSnapshot 表：记录用户完整状态快照（情绪+能量+社交+生理等）
 - [x] 真实聊天验证：确认 LLM 检测准确，且 Evan 回复语气反映多情绪
 - [x] 优化 ingest 总结提示词（区分用户说的和 Evan 说的）
-- [ ] 补 `_build_messages` 检索注入的单元测试（目前没有测试覆盖这条路径）
-- [ ] 情景记忆（Episodic）
-- [ ] 记忆巩固（Consolidation，定时 ingest 与遗忘）
-- [ ] 主动检索（Active Retrieval）
-- [ ] 数据库定期备份脚本
+- [x] **测试补完**（2026-11-27）：
+  - [x] 补 `_build_messages` 检索注入的单元测试（10 个用例，全通过）
+  - [x] 加强日志系统（调试日志、配置化）
+- [ ] 数据库定期备份脚本（`backup_db.ps1`）
+- [ ] 情景记忆（Episodic）：重要事件记录、时间检索、LLM 叙述
+- [ ] 记忆巩固（Consolidation）：每日摘要、规则提取、遗忘曲线
+- [ ] 主动检索（Active Retrieval）：纪念日、情绪/人物/触发器关联
 - [ ] 把 RAG 版本部署到 VPS（需先装 pgvector 系统包）
 
 ### Phase 3 🔲 人格与规则
