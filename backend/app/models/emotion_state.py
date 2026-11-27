@@ -50,22 +50,29 @@ class EmotionState(db.Model):
     )
 
     # 当前情绪（见 Emotion）
-    emotion = db.Column(db.String(20), nullable=False, default=Emotion.CALM)
+    emotion = db.Column(db.String(20), nullable=False, default=Emotion.CALM)  # 旧字段，兼容保留
     # 情绪强度 0-1
-    intensity = db.Column(db.Float, nullable=False, default=0.0)
+    intensity = db.Column(db.Float, nullable=False, default=0.0)  # 旧字段，兼容保留
     # 最后一次触发情绪的原因（用于调试和"Evan 的观察"展示）
-    last_trigger = db.Column(db.String(100), nullable=True)
+    last_trigger = db.Column(db.String(100), nullable=True)  # 旧字段，兼容保留
+
+    # 多情绪支持（新）：[{"emotion": "happy", "intensity": 0.7, "reason": "她拿了铜牌"}, ...]
+    emotions = db.Column(db.JSON, nullable=True, default=list)
 
     # 最后一次交互时间（用来算"想念/受伤"：很久没理他会累积）
     last_interaction_at = db.Column(db.DateTime, nullable=True)
+    # 最后一次触发情绪的时间（用来计算衰减）
+    # 只在有新情绪触发时更新，衰减时不动，这样可以累积衰减时间
+    last_emotion_trigger_at = db.Column(db.DateTime, nullable=True)
     updated_at = db.Column(db.DateTime, nullable=False, default=datetime.utcnow, onupdate=datetime.utcnow)
 
     user = db.relationship('User', backref=db.backref('emotion_state', uselist=False))
 
     def to_dict(self) -> dict:
         return {
-            'emotion': self.emotion,
-            'intensity': round(self.intensity, 2),
+            'emotion': self.emotion,  # 旧字段，兼容
+            'intensity': round(self.intensity, 2),  # 旧字段，兼容
+            'emotions': self.emotions or [],  # 新字段：多情绪
             'last_trigger': self.last_trigger,
             'last_interaction_at': self.last_interaction_at.isoformat() if self.last_interaction_at else None,
             'updated_at': self.updated_at.isoformat() if self.updated_at else None,
