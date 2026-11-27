@@ -1,4 +1,5 @@
 from typing import Generator
+from datetime import datetime
 from flask import current_app
 from app.models.message import Message
 from app.models.file import File
@@ -8,6 +9,7 @@ from app.services.message_service import MessageService
 from app.services.session_service import SessionService
 from app.services.memory_service import MemoryService
 from app.services.emotion_engine import EmotionEngine
+from app.services.episodic_memory_service import EpisodicMemoryService
 from app.providers.llm.chatanywhere import ChatAnywhereProvider, blocks_to_openai_content
 from app.common.errors import AppError, ErrorCode
 from app.models.semantic_memory import SemanticMemory
@@ -65,6 +67,27 @@ class ChatService:
             UserStateSnapshot.create_from_emotions(
                 user_id=user_id,
                 user_emotions=user_emotions,
+                source='chat',
+                related_message_id=user_msg.id,
+            )
+
+            # 同时创建情景记忆
+            # 标题：从用户消息中提取前 50 个字符
+            title = user_text[:50].replace('\n', ' ').strip()
+            if len(user_text) > 50:
+                title += '...'
+
+            # 强度：根据情绪强度平均值计算
+            avg_intensity = sum(e.get('intensity', 0.5) for e in user_emotions) / len(user_emotions)
+            strength = min(1.0, avg_intensity)
+
+            EpisodicMemoryService.create(
+                user_id=user_id,
+                title=title,
+                description=user_text,
+                event_time=datetime.utcnow(),
+                emotions=user_emotions,
+                strength=strength,
                 source='chat',
                 related_message_id=user_msg.id,
             )
@@ -133,6 +156,25 @@ class ChatService:
                 source='chat',
                 related_message_id=user_msg.id,
             )
+
+            # 同时创建情景记忆
+            title = user_text[:50].replace('\n', ' ').strip()
+            if len(user_text) > 50:
+                title += '...'
+
+            avg_intensity = sum(e.get('intensity', 0.5) for e in user_emotions) / len(user_emotions)
+            strength = min(1.0, avg_intensity)
+
+            EpisodicMemoryService.create(
+                user_id=user_id,
+                title=title,
+                description=user_text,
+                event_time=datetime.utcnow(),
+                emotions=user_emotions,
+                strength=strength,
+                source='chat',
+                related_message_id=user_msg.id,
+            )
             # current_app.logger.info(f'【快照创建】user_id={user_id}, 快照数据={user_emotions}')
 
         yield json.dumps({'user_message': user_msg.to_dict()}, ensure_ascii=False)
@@ -186,6 +228,9 @@ def _build_messages(session, history: list, user_id: str, upload_folder: str) ->
     # 第三层：核心记忆注入（关于用户的永久记忆）
     memory_injection = MemoryService.build_injection(user_id, max_chars=1500)
 
+    # 第三层加强版：情景记忆注入（最近的重要经历）
+    episodic_injection = EpisodicMemoryService.build_injection(user_id, days=7, max_chars=1000)
+
     # 第四层：情绪修饰符（当前情绪状态影响语气）
     emotion_modifier = EmotionEngine.get_emotion_modifier(user_id)
 
@@ -224,6 +269,9 @@ def _build_messages(session, history: list, user_id: str, upload_folder: str) ->
 
     if memory_injection:
         parts.append('\n\n# 关于她的核心记忆\n' + memory_injection)
+
+    if episodic_injection:
+        parts.append('\n\n# 她最近的重要经历\n' + episodic_injection)
 
     if emotion_modifier:
         parts.append('\n\n# 当前情绪\n' + emotion_modifier)

@@ -15,6 +15,8 @@ from app.api.files import bp as files_bp
 from app.api import models as models_bp
 from app.api.memories import bp as memories_bp  # 新增
 from app.api.emotions import bp as emotions_bp  # 新增
+from app.api.consolidation import bp as consolidation_bp  # 新增
+from app.api.retrieval import bp as retrieval_bp  # 新增
 
 def register_blueprints(app):
     """注册所有蓝图"""
@@ -26,3 +28,5 @@ def register_blueprints(app):
     app.register_blueprint(models_bp.bp, url_prefix='/api/models')
     app.register_blueprint(memories_bp, url_prefix='/api/memories')  # 新增
     app.register_blueprint(emotions_bp, url_prefix='/api/emotions')  # 新增
+    app.register_blueprint(consolidation_bp)  # 新增
+    app.register_blueprint(retrieval_bp)  # 新增
