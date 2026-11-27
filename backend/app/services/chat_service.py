@@ -3,6 +3,7 @@ from flask import current_app
 from app.models.message import Message
 from app.models.file import File
 from app.models.persona import Persona
+from app.models.user_state_snapshot import UserStateSnapshot
 from app.services.message_service import MessageService
 from app.services.session_service import SessionService
 from app.services.memory_service import MemoryService
@@ -29,8 +30,8 @@ class ChatService:
         # 1. 验证 session 归属
         session = SessionService.get_or_404(session_id, user_id)
 
-        # 2. 【Phase 1 集成】更新 Evan 的情绪状态
-        EmotionEngine.update_emotion(user_id, user_text)
+        # 2. 【Phase 1 集成】更新 Evan 的情绪状态，并获取用户情绪
+        user_emotions = EmotionEngine.update_emotion(user_id, user_text)
 
         # 3. 组装用户消息的 blocks
         blocks = [{'type': 'text', 'text': user_text}]
@@ -58,6 +59,15 @@ class ChatService:
             content_json={'blocks': blocks},
             content_text=user_text,  # 纯文本冗余（图片不计入纯文本）
         )
+
+        # 4.5 创建用户状态快照（记录该消息时的用户情绪）
+        if user_emotions:
+            UserStateSnapshot.create_from_emotions(
+                user_id=user_id,
+                user_emotions=user_emotions,
+                source='chat',
+                related_message_id=user_msg.id,
+            )
 
         # 5. 拉取最近 20 条历史，组装成 LLM 格式（注入记忆和情绪）
         history = MessageService.list_recent_by_session(session_id, limit=20)
@@ -88,8 +98,8 @@ class ChatService:
         # 1. 验证 session 归属
         session = SessionService.get_or_404(session_id, user_id)
 
-        # 2. 【Phase 1 集成】更新 Evan 的情绪状态
-        EmotionEngine.update_emotion(user_id, user_text)
+        # 2. 【Phase 1 集成】更新 Evan 的情绪状态，并获取用户情绪
+        user_emotions = EmotionEngine.update_emotion(user_id, user_text)
 
         # 3. 组装用户消息 blocks
         blocks = [{'type': 'text', 'text': user_text}]
@@ -114,6 +124,16 @@ class ChatService:
             content_json={'blocks': blocks},
             content_text=user_text,
         )
+
+        # 4.5 创建用户状态快照（记录该消息时的用户情绪）
+        if user_emotions:
+            UserStateSnapshot.create_from_emotions(
+                user_id=user_id,
+                user_emotions=user_emotions,
+                source='chat',
+                related_message_id=user_msg.id,
+            )
+
         yield json.dumps({'user_message': user_msg.to_dict()}, ensure_ascii=False)
 
         # 5. 拉取历史，组装 LLM 格式（注入记忆和情绪）

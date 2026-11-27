@@ -71,6 +71,10 @@ def chat_stream():
             yield "data: [DONE]\n\n"
         except AppError as e:
             yield f"event: error\ndata: {json.dumps({'code': e.code, 'message': e.message})}\n\n"
+        except Exception as e:
+            import traceback
+            current_app.logger.error('run_turn_stream unexpected error: %s\n%s', e, traceback.format_exc())
+            yield f"event: error\ndata: {json.dumps({'code': 'INTERNAL_ERROR', 'message': str(e)})}\n\n"
 
     return Response(
         stream_with_context(generate()),
