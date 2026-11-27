@@ -7,12 +7,14 @@
 
 `evan-platform` 是一个面向个人 AI 助理场景的后端平台，目标是提供：
 
-- **会话与消息管理**（sessions / messages）
+- **会话与消息管理**（sessions / messages，支持图片附件）
 - **用户认证与多设备支持**（JWT）
-- **长期记忆与用户画像**（memories，后续接入）
+- **SSE 流式对话**（`/api/chat/stream`）
+- **分层记忆系统**：核心记忆（结构化，每轮注入）+ 语义记忆（pgvector 检索，RAG）
+- **情绪引擎**：根据用户消息更新 Evan 的情绪状态，影响回复语气
 - **任务与日程**（tasks / events，后续接入）
 - **工具调用与审计**（tool_runs，后续接入）
-- **多模型适配**（ChatAnywhere / OpenAI / Ollama）
+- **多模型适配**（当前接入 ChatAnywhere，Provider 层预留 OpenAI / Ollama）
 
 多端客户端（Web / Electron / 未来耳机设备）通过统一 API 与平台交互。
 
@@ -23,9 +25,10 @@
 | 层级 | 技术 |
 | --- | --- |
 | 后端框架 | Flask 3.0 |
-| ORM / 数据库 | SQLAlchemy + Flask-Migrate（开发用 SQLite，生产用 PostgreSQL） |
+| ORM / 数据库 | SQLAlchemy + Flask-Migrate（默认 SQLite；使用 RAG 需要 PostgreSQL + pgvector） |
+| 向量检索 | pgvector（HNSW 索引，余弦距离），embedding 为 `text-embedding-3-small`（1536 维） |
 | 认证 | Flask-JWT-Extended（access token + refresh token） |
-| 前端 | Vue 3（待接入） |
+| 前端 | Vue 3 + Vite + Element Plus + Pinia（聊天、记忆、情绪页面已接入） |
 | 桌面端 | Electron（待接入） |
 | 网关 | Caddy（HTTPS + Basic Auth + 反向代理） |
 | 进程管理 | Gunicorn（生产环境） |
@@ -47,23 +50,41 @@ evan-platform/
 │   │   │   ├── trace.py         #   请求级 trace_id
 │   │   │   └── logging.py       #   结构化日志
 │   │   ├── models/              # SQLAlchemy 数据模型
-│   │   │   └── user.py          #   User 模型
+│   │   │   ├── user.py          #   用户
+│   │   │   ├── session.py       #   会话
+│   │   │   ├── message.py       #   消息
+│   │   │   ├── file.py          #   上传文件
+│   │   │   ├── persona.py       #   人设
+│   │   │   ├── core_memory.py   #   核心记忆
+│   │   │   ├── semantic_memory.py #  语义记忆（pgvector）
+│   │   │   └── emotion_state.py #   情绪状态
 │   │   ├── services/            # 业务逻辑层
-│   │   │   └── auth_service.py  #   认证服务
+│   │   │   ├── auth_service.py
+│   │   │   ├── session_service.py / message_service.py / file_service.py
+│   │   │   ├── chat_service.py  #   对话编排（含流式、记忆与情绪注入）
+│   │   │   ├── memory_service.py #  核心记忆 CRUD 与 prompt 注入
+│   │   │   ├── memory_ingest.py #   语义记忆 ingest（切段、总结、embedding）
+│   │   │   ├── emotion_engine.py #  情绪引擎
+│   │   │   └── model_service.py #   可用模型列表
+│   │   ├── providers/           # 外部服务适配层
+│   │   │   ├── llm/             #   聊天模型（ChatAnywhere）
+│   │   │   └── embedding/       #   embedding 模型
 │   │   ├── api/                 # API 蓝图（路由层）
-│   │   │   ├── health.py        #   健康检查
-│   │   │   └── auth.py          #   认证接口
-│   │   └── utils/               # 工具函数
-│   │       └── decorators.py    #   通用装饰器
+│   │   │   ├── health.py / auth.py / sessions.py / chat.py
+│   │   │   └── files.py / models.py / memories.py / emotions.py
+│   │   └── utils/               # 工具函数（装饰器、ConfigLoader）
+│   ├── config/                  # YAML 配置（情绪规则、模型列表）
 │   ├── migrations/              # 数据库迁移（Alembic）
 │   ├── scripts/
 │   │   └── init_user.py         # 首次部署：创建管理员
-│   ├── tests/                   # 测试（预留）
+│   ├── tests/                   # unit / integration（pg 测试需 TEST_DATABASE_URL）
 │   ├── requirements.txt
 │   ├── .env.example             # 环境变量模板
 │   ├── .flaskenv                # Flask CLI 配置
 │   └── wsgi.py                  # WSGI 入口（Gunicorn 用）
-├── frontend/                    # Vue 3 前端（待接入）
+├── frontend/                    # Vue 3 前端（聊天 / 登录 / 记忆 / 情绪页面）
+├── docs/                        # 架构与功能设计文档
+├── Caddyfile                    # 网关配置模板
 ├── desktop/                     # Electron 桌面端（待接入）
 └── README.md
 ```
@@ -93,7 +114,7 @@ evan-platform/
 ### 1. 克隆仓库
 
 ```bash
-git https://github.com/six-feet-under-0122/evan-platform.git
+git clone https://github.com/six-feet-under-0122/evan-platform.git
 cd evan-platform/backend
 ```
 
@@ -136,15 +157,20 @@ python -c "import secrets; print(secrets.token_urlsafe(32))"
 
 ### 5. 初始化数据库
 
+仓库已包含 `migrations/`，直接应用即可（不要再执行 `flask db init`）：
+
 ```bash
-# 初始化迁移系统（仅首次）
-flask db init
-
-# 生成迁移
-flask db migrate -m "create users table"
-
-# 应用迁移
 flask db upgrade
+```
+
+默认使用 SQLite（`instance/dev.db`）。语义记忆（RAG）依赖 PostgreSQL + pgvector，迁移里会执行 `CREATE EXTENSION vector`。在 `.env` 设置：
+
+```bash
+DATABASE_URL=postgresql+psycopg://<用户>:<数据库密码>@localhost:5432/evan_platform
+CHATANYWHERE_API_KEY=<你的 key>
+# 可选：检索参数
+RAG_TOP_K=5
+RAG_MAX_DISTANCE=0.75
 ```
 
 ### 6. 创建管理员用户
@@ -215,6 +241,38 @@ flask run --host=0.0.0.0 --port=5000
 | GET | `/api/auth/me` | access token | 获取当前用户信息 |
 | POST | `/api/auth/logout` | access token | 登出（占位） |
 
+#### 会话与消息
+
+| 方法 | 路径 | 鉴权 | 说明 |
+| --- | --- | --- | --- |
+| POST | `/api/sessions/` | access token | 创建会话 |
+| GET | `/api/sessions/` | access token | 会话列表（`limit` / `offset`） |
+| GET / PATCH / DELETE | `/api/sessions/<id>` | access token | 查看 / 修改 / 删除会话 |
+| GET | `/api/sessions/<id>/messages` | access token | 拉取消息（`limit` / `before_id`） |
+| GET | `/api/sessions/<id>/messages/search` | access token | 会话内搜索消息 |
+| GET | `/api/sessions/search` | access token | 全局搜索消息 |
+
+#### 对话、文件、模型
+
+| 方法 | 路径 | 鉴权 | 说明 |
+| --- | --- | --- | --- |
+| POST | `/api/chat/` | access token | 非流式对话 |
+| POST | `/api/chat/stream` | access token | SSE 流式对话 |
+| POST | `/api/files/` | access token | 上传文件（图片） |
+| GET | `/api/files/<id>` | access token | 获取文件 |
+| GET | `/api/models/` | access token | 可用模型列表 |
+| GET | `/api/models/default` | access token | 默认模型 |
+
+#### 记忆与情绪
+
+| 方法 | 路径 | 鉴权 | 说明 |
+| --- | --- | --- | --- |
+| GET / POST | `/api/memories/` | access token | 列出 / 新建核心记忆 |
+| PATCH / DELETE | `/api/memories/<id>` | access token | 修改 / 删除核心记忆 |
+| GET | `/api/memories/preview` | access token | 预览注入 prompt 的记忆文本 |
+| GET | `/api/emotions/` | access token | 当前情绪状态 |
+| POST | `/api/emotions/set` | access token | 手动设置情绪（调试用） |
+
 ##### POST /api/auth/login
 
 ```bash
@@ -270,6 +328,11 @@ flask create-user
 # 列出所有用户
 flask list-users
 
+# 把未处理的对话聚合成语义记忆（RAG ingest，需要 PostgreSQL + embedding key）
+# 按 30 分钟间隔切段，只处理已关闭的段；可重复执行（已处理的消息会跳过）
+flask ingest-memories --username <用户名>
+flask ingest-memories --username <用户名> --dry-run   # 只看会切成几段，不写库
+
 # 数据库迁移
 flask db migrate -m "描述"
 flask db upgrade
@@ -319,22 +382,39 @@ api.yourdomain.com {
 - [x] JWT 认证（login / refresh / me）
 - [x] User 模型 + CLI 创建用户
 
-### Week 2 🔲 核心业务
-- [ ] Session 模型 + CRUD API
-- [ ] Message 模型（content_json blocks 结构）
-- [ ] File 模型 + 图片上传
-- [ ] ChatService（非流式）
-- [ ] LLM Provider 适配层（ChatAnywhere）
+### Phase 1 ✅ 基础对话
+- [x] Session / Message / File 模型与 CRUD API，图片上传
+- [x] ChatService + LLM Provider 适配层（ChatAnywhere）
+- [x] SSE 流式输出（后端 `/api/chat/stream`，前端 `fetchEventSource`）
+- [x] 前端聊天界面
+- [x] VPS + Caddy + Gunicorn + PostgreSQL 部署（部署的是 RAG 之前的版本）
+- [x] GitHub Actions 自动测试
 
-### Week 3 🔲 上线与可观测性
-- [ ] VPS + Caddy + Gunicorn 部署
+### Phase 2 🔶 记忆系统（进行中）
+- [x] 核心记忆：模型、CRUD API、每轮注入 prompt、前端管理页
+- [x] 情绪引擎（关键词触发 + 衰减）、前端情绪页
+- [x] 语义记忆（RAG）：embedding provider、`semantic_memories` 表（HNSW）、`flask ingest-memories`、检索结果注入 prompt
+- [x] **情绪改 LLM 判断**（2026-11-25）：
+  - [x] LLM 检测用户情绪和 Evan 反应（关键词漏判解决）
+  - [x] 多情绪支持：Evan 可同时有多个情绪，独立衰减
+  - [x] 情绪合并规则：新检测不替换旧情绪，而是取 max(新强度, 旧强度)
+  - [x] UserStateSnapshot 表：记录用户完整状态快照（情绪+能量+社交+生理等）
+- [ ] 真实聊天验证：确认 LLM 检测准确，且 Evan 回复语气反映多情绪
+- [ ] 补 `_build_messages` 检索注入的单元测试（目前没有测试覆盖这条路径）
+- [ ] 优化 ingest 总结提示词（区分用户说的和 Evan 说的）
+- [ ] 情景记忆（Episodic）
+- [ ] 记忆巩固（Consolidation，定时 ingest 与遗忘）
+- [ ] 主动检索（Active Retrieval）
+- [ ] 数据库定期备份脚本
+- [ ] 把 RAG 版本部署到 VPS（需先装 pgvector 系统包）
+
+### Phase 3 🔲 人格与规则
+- [ ] Persona Engine（状态机）
+- [ ] Dynamic Rule Formation（规则提炼与执行）
 - [ ] ToolRun 模型（LLM 调用审计）
-- [ ] SSE 流式输出
-- [ ] PostgreSQL 迁移（可选）
 
 ### 后续 🔲
-- [ ] 长期记忆（memories）
-- [ ] Dynamic Rule Formation（规则提炼与执行）
+- [ ] 感知层（桌面监视、主动弹窗）
 - [ ] 任务与日程（tasks / events）
 - [ ] Ollama 本地模型接入
 - [ ] 设备控制（家电 / 灯光）

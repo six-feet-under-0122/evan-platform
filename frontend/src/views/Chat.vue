@@ -118,26 +118,33 @@
             <span class="w-2 h-2 rounded-full bg-accent animate-pulse"></span>
             在线
           </div>
-          <!-- Evan 当前情绪（平静时不显示，避免干扰） -->
+          <!-- Evan 当前情绪（最多显示 2 个，平静时不显示） -->
           <el-tooltip
             v-if="showEmotion"
             :content="emotionTooltip"
             placement="bottom"
             :show-after="200"
           >
-            <div class="px-4 py-1 rounded-full bg-tertiary text-xs font-medium flex items-center gap-2 cursor-default transition-all duration-300"
-                 :class="emotionMeta[emotionState.emotion]?.color || 'text-text-secondary'">
-              <el-icon :size="14">
-                <component :is="emotionMeta[emotionState.emotion]?.icon || Sunny" />
-              </el-icon>
-              <span>{{ emotionMeta[emotionState.emotion]?.label || emotionState.emotion }}</span>
-              <!-- 强度条：当前色的实心条 -->
-              <span class="w-10 h-1 rounded-full bg-current opacity-20 overflow-hidden">
-                <span
-                  class="block h-full rounded-full bg-current opacity-100 transition-all duration-500"
-                  :style="{ width: `${Math.round(emotionState.intensity * 100)}%` }"
-                ></span>
-              </span>
+            <div class="flex flex-col gap-1">
+              <div
+                v-for="(emotion, idx) in displayEmotions"
+                :key="idx"
+                class="px-3 py-1 rounded-full bg-tertiary text-xs font-medium flex items-center gap-2 cursor-default
+                transition-all duration-300 whitespace-nowrap"
+                :class="emotionMeta[emotion.emotion]?.color || 'text-text-secondary'"
+              >
+                <el-icon :size="12">
+                  <component :is="emotionMeta[emotion.emotion]?.icon || Sunny" />
+                </el-icon>
+                <span>{{ emotionMeta[emotion.emotion]?.label || emotion.emotion }}</span>
+                <!-- 强度条 -->
+                <span class="w-8 h-1 rounded-full bg-current opacity-20 overflow-hidden ml-1">
+                  <span
+                    class="block h-full rounded-full bg-current opacity-100 transition-all duration-500"
+                    :style="{ width: `${Math.round(emotion.intensity * 100)}%` }"
+                  ></span>
+                </span>
+              </div>
             </div>
           </el-tooltip>
         </div>
@@ -483,19 +490,51 @@ const currentModelName = computed(() => {
   return model ? model.name : selectedModel.value
 })
 
-// 计算属性：是否显示情绪徽章（平静/强度过低时不显示）
-const showEmotion = computed(() => {
+// 计算属性：显示的情绪列表（最多 2 个，按强度降序）
+const displayEmotions = computed(() => {
   const s = emotionState.value
-  return !!s && s.emotion !== 'calm' && s.intensity >= 0.1
+  if (!s) return []
+
+  // 新格式：多情绪
+  if (s.emotions && s.emotions.length > 0) {
+    return s.emotions
+      .filter(e => e.intensity >= 0.1)
+      .sort((a, b) => b.intensity - a.intensity)
+      .slice(0, 2)
+  }
+
+  // 兼容旧格式
+  if (s.emotion && s.emotion !== 'calm' && s.intensity >= 0.1) {
+    return [{ emotion: s.emotion, intensity: s.intensity, reason: s.last_trigger }]
+  }
+
+  return []
 })
 
-// 计算属性：情绪 tooltip（展示触发原因和强度）
+// 计算属性：是否显示情绪徽章
+const showEmotion = computed(() => {
+  return displayEmotions.value.length > 0
+})
+
+// 计算属性：情绪 tooltip（展示所有情绪的完整信息）
 const emotionTooltip = computed(() => {
   const s = emotionState.value
   if (!s) return ''
+
+  // 如果有新的多情绪格式，展示所有
+  if (s.emotions && s.emotions.length > 0) {
+    return s.emotions
+      .filter(e => e.intensity >= 0.1)
+      .map(e => {
+        const reason = e.reason || ''
+        return `${e.emotion}: ${Math.round(e.intensity * 100)}% ${reason ? '(' + reason + ')' : ''}`
+      })
+      .join('\n')
+  }
+
+  // 兼容旧格式
   const lines = [`强度: ${Math.round(s.intensity * 100)}%`]
   if (s.last_trigger) lines.push(`原因: ${s.last_trigger}`)
-  if (s.modifier) lines.push(s.modifier)
   return lines.join('\n')
 })
 
